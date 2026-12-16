@@ -1,0 +1,28 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.example.hebrewcalendar'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.example.hebrewcalendar'
+        minSdk 21
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            signingConfig signingConfigs.debug   // sideload-friendly; use your own key for the Play Store
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+// no dependencies: the app uses only the Android framework, so the APK stays tiny

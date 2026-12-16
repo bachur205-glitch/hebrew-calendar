@@ -1,50 +1,58 @@
-# Hebrew Calendar
+# Hebrew Calendar (native Android)
 
-A tiny, dependency-free Hebrew calendar that works with a **D-pad** (TV remote, game pad, arrow keys), mouse and touch.
-Blue, green and white. Under 50 KB total, no build step, works offline once loaded (PWA).
+Native Android app (Java, no WebView, no libraries, small APK). Blue, green and white.
+Made for D-pad + soft-key phones, and also works with touch, keyboard, game pad and TV remote.
 
-## D-pad controls
+## Keys
 
 | Where | Key | Action |
 |---|---|---|
-| Calendar | ◀ ▶ | previous / next **month** |
-| Calendar | ▲ ▼ | next / previous **year** (flip in Settings) |
-| Calendar | OK | pick a day (cursor appears) |
-| Day cursor | ◀ ▶ ▲ ▼ | move by day / week (crosses months) |
-| Day cursor | OK | open the converter on that day |
-| Day cursor | ▼ on the last row | move to the bottom bar (Today / Convert / Settings) |
-| Anywhere | Back / Esc | step back out |
-| Converter | ◀ ▶ | switch field (direction, day, month, year, "show") |
-| Converter | ▲ ▼ | change the field's value |
-| Converter | OK | flip direction, or show the result in the calendar |
-| Settings | ▲ ▼ then ◀ ▶ / OK | choose and change |
+| Calendar | ← → | previous / next **month** |
+| Calendar | ↑ ↓ | next / previous **year** (flip in Settings) |
+| Calendar | OK | day cursor (arrows move by day / week), OK again opens the day |
+| Calendar | **left soft key** | add an event on the selected day |
+| Calendar | **right soft key** (or Menu key, or `M`) | menu: Today, Add event, Upcoming events, Convert dates, Settings |
+| Day screen | ← → | previous / next day |
+| Day screen | ↑ ↓, OK | choose an event / "+ Add event", open it |
+| Day screen | right soft key | Delete (press twice to confirm) |
+| Event editor | ↑ ↓ | choose row: Title, Time, Reminder, Repeat, Save, Delete |
+| Event editor | ← → | change Time (15-min steps, all-day at the ends), Reminder, Repeat |
+| Event editor | OK | Title: type; Time: time picker; Save |
+| Event editor | left soft key / right soft key | Save / Cancel |
+| Anywhere | Back | step back; Back on the month view closes the app |
 
-Keyboard extras: `T` today, `C` converter, `S` settings, PageUp / PageDown = ±10 years.
+## Events and reminders
 
-## Features
+- Events live on a day: title, time (or all day), reminder (at time, 5 / 10 / 15 / 30 min, 1 / 2 hours, 1 day before) and
+  **repeat every year on the same Hebrew date** (birthdays, yahrzeits).
+- Days with events show a small bar under the date; holidays show a dot (green = Yom Tov, dark green = Chabad day, blue = other).
+- Holidays: all traditional Jewish days (Yom Tov, Chol HaMoed, fasts, Erev days, Purim, Chanukah, Pesach Sheni, Lag BaOmer, Omer count, Rosh Chodesh). No Israeli state days.
+- Chabad-Chassidic days (Yud Tes Kislev, Yud Shevat, Gimmel Tammuz, Chai Elul, etc.) can be turned off in Settings > Chabad days.
+- The navigation bar is hidden so the soft-key bar sits at the very bottom of the screen.
+- Reminders are real notifications (they work when the app is closed and after a reboot).
+  Android 13+ asks for notification permission the first time you save an event with a reminder.
+  All-day reminders fire at 09:00.
+- Events are stored inside the app. They are not shared with Google Calendar.
 
-- Month grid with the Gregorian date under every Hebrew date, Shabbat highlighted, today in green
-- Gregorian ⇄ Hebrew **date converter** (spinner-style, fully D-pad driven)
-- Jewish holidays, fasts, Rosh Chodesh and Chanukah candles; Diaspora / Israel schedule switch
-- English or עברית interface (right-to-left, Hebrew numerals), saved between visits
-- Leap-year aware (Adar I / Adar II), responsive from phone to TV
+## Recognized as a calendar app
 
-## Run locally
+The app declares the standard calendar intents: `APP_CALENDAR` (the "open calendar" category), viewing a day
+(`content://com.android.calendar/time/...`), and adding an event (`INSERT`/`EDIT` of `vnd.android.cursor.dir/event`).
+Other apps and launchers can therefore pick it when they ask Android for a calendar.
 
-Open `index.html`, or serve the folder: `npx serve .`
+## Get the APK from GitHub
 
-## Publish on GitHub Pages
+Push to the repo (or upload `android-project.zip` plus the workflow). The **Build APK** workflow runs on every push
+and publishes `HebrewCalendar.apk` on the repo's **Releases** page.
 
-1. Create a repo and push these files to the `main` branch.
-2. Repo **Settings → Pages → Build and deployment → Deploy from a branch → main / (root)**.
-3. Your app is live at `https://<user>.github.io/<repo>/`.
+## Test the logic without Android
 
-When you change files, bump `VERSION` in `sw.js` so installed copies refresh.
+`javac -d out app/src/main/java/com/example/hebrewcalendar/{HebCal,EventStore,Model}.java test/Check.java`
+then `java -cp out com.example.hebrewcalendar.Check <dump.txt>`.
 
-## Verify the calendar maths
-
-`node test/verify.js` checks every day from 1900 to 2100 against the JavaScript engine's built-in Hebrew calendar.
-
-## Files
-
-`hebcal.js` calendar engine · `app.js` UI and key handling · `style.css` theme (edit the colors in `:root`) · `sw.js`, `manifest.json`, `icon.svg` offline/install support
+## Layout
+- The calendar shows Hebrew and Gregorian together: Hebrew month and year on top, Gregorian below, Hebrew day (top right) and Gregorian day (bottom left) in each cell. Days of the neighbouring months are shown lighter.
+- Coloured bars in a cell: blue = holiday or fast, dark green = Yom Tov, green = Chabad day, orange = your event.
+- Menu: Today, Weekly view, Daily view, Add event, Upcoming events, Convert dates, Settings.
+- The day screen lists the day's holidays and, on Shabbat, the Torah portion in Hebrew, above your events.
+- There is no language setting any more.
