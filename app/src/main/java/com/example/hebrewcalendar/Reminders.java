@@ -101,7 +101,7 @@ final class Reminders {
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, CHANNEL) : new Notification.Builder(c);
         b.setSmallIcon(R.drawable.ic_notify)
          .setContentTitle(e.title)
-         .setContentText(when + " · " + date)
+         .setContentText(when + " · " + date + (e.location.length() > 0 ? " · " + e.location : ""))
          .setAutoCancel(true)
          .setContentIntent(pi);
         if (Build.VERSION.SDK_INT < 26) {

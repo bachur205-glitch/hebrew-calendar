@@ -45,6 +45,14 @@ public class MainActivity extends Activity implements Model.Host {
         if (hasFocus) hideNavigation();
     }
 
+    /** Status and navigation bars follow the chosen theme. */
+    private void paintBars() {
+        if (Build.VERSION.SDK_INT >= 21) {
+            getWindow().setStatusBarColor(CalView.THEMES[model.theme][0]);
+            getWindow().setNavigationBarColor(CalView.THEMES[model.theme][2]);
+        }
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -61,15 +69,20 @@ public class MainActivity extends Activity implements Model.Host {
         model.israel = Reminders.prefs(this).getBoolean("israel", false);
         model.invY = Reminders.prefs(this).getBoolean("invY", false);
         model.chabad = Reminders.prefs(this).getBoolean("chabad", true);
+        model.theme = Math.abs(Reminders.prefs(this).getInt("theme", 0)) % Model.THEME_NAMES.length;
+        paintBars();
         model.onSettingsChanged = new Runnable() {
             @Override public void run() {
                 Reminders.prefs(MainActivity.this).edit().putBoolean("israel", model.israel)
-                        .putBoolean("invY", model.invY).putBoolean("chabad", model.chabad).apply();
+                        .putBoolean("invY", model.invY).putBoolean("chabad", model.chabad).putInt("theme", model.theme).apply();
+                paintBars();
             }
         };
         view = new CalView(this, model);
-        try { view.serif = Typeface.createFromAsset(getAssets(), "serif.ttf"); }
-        catch (RuntimeException e) { /* keep the system serif */ }
+        try {
+            view.regular = Typeface.createFromAsset(getAssets(), "font-regular.ttf");
+            view.heavy = Typeface.createFromAsset(getAssets(), "font-bold.ttf");
+        } catch (RuntimeException e) { /* keep the system font */ }
         setContentView(view);
         view.requestFocus();
         handle(getIntent());
@@ -128,18 +141,18 @@ public class MainActivity extends Activity implements Model.Host {
 
     // ------------------------------------------------------------ Model.Host
     @Override
-    public void promptTitle(String current) {
+    public void promptText(String label, String current) {
         final EditText input = new EditText(this);
         input.setSingleLine(true);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         input.setText(current);
         input.setSelection(input.getText().length());
         AlertDialog d = new AlertDialog.Builder(this)
-                .setTitle(model.s(Model.S_TITLE))
+                .setTitle(label)
                 .setView(input)
                 .setPositiveButton(android.R.string.ok, new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface dialog, int which) {
-                        model.setTitle(input.getText().toString());
+                        model.textEntered(input.getText().toString());
                         view.invalidate();
                     }
                 })

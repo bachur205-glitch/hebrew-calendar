@@ -14,18 +14,23 @@ final class EventStore {
         int rd;                  // day of the (first) occurrence
         int minutes = -1;        // minutes after midnight, -1 = all day
         int remind = -1;         // minutes before, -1 = no reminder
-        boolean yearly;          // repeat every year on the same HEBREW date
+        int repeat;              // ONCE, YEARLY (Hebrew date), DAILY, WEEKLY, MONTHLY (Hebrew date), YEARLY_ENG
         String hid = "";         // Hebrew month id of rd
         int hd;                  // Hebrew day of rd
-        String title = "";
+        String title = "", location = "", notes = "";
 
         Event copy() {
             Event e = new Event();
-            e.id = id; e.rd = rd; e.minutes = minutes; e.remind = remind; e.yearly = yearly;
-            e.hid = hid; e.hd = hd; e.title = title;
+            e.id = id; e.rd = rd; e.minutes = minutes; e.remind = remind; e.repeat = repeat;
+            e.hid = hid; e.hd = hd; e.title = title; e.location = location; e.notes = notes;
             return e;
         }
     }
+
+    // stored numbers: 0 and 1 keep the meaning they had before there were more choices
+    static final int ONCE = 0, YEARLY = 1, DAILY = 2, WEEKLY = 3, MONTHLY = 4, YEARLY_ENG = 5;
+    /** The order the editor steps through. */
+    static final int[] REPEATS = {ONCE, DAILY, WEEKLY, MONTHLY, YEARLY, YEARLY_ENG};
 
     static final class Trigger {
         final long at; final int rd;
@@ -90,10 +95,16 @@ final class EventStore {
     }
 
     boolean occursOn(Event e, int rd) {
-        if (!e.yearly) return e.rd == rd;
+        if (e.repeat == ONCE) return e.rd == rd;
         if (rd < e.rd) return false;
+        if (e.repeat == DAILY) return true;
+        if (e.repeat == WEEKLY) return (rd - e.rd) % 7 == 0;
+        if (e.repeat == YEARLY_ENG) {
+            HebCal.GDate a = HebCal.rdToGreg(e.rd), b = HebCal.rdToGreg(rd);
+            return a.m == b.m && a.d == b.d;
+        }
         HebCal.HDate h = HebCal.rdToHeb(rd);
-        return h.d == e.hd && sameMonth(e.hid, h.id);
+        return h.d == e.hd && (e.repeat == MONTHLY || sameMonth(e.hid, h.id));
     }
 
     /** Events happening on a day, all-day first, then by time. */
@@ -123,7 +134,7 @@ final class EventStore {
     /** The next reminder after nowMs, or null. Looks about a year ahead for yearly events. */
     Trigger nextTrigger(Event e, int todayRd, long nowMs) {
         if (e.remind < 0) return null;
-        if (!e.yearly) {
+        if (e.repeat == ONCE) {
             long at = triggerAt(e, e.rd);
             return at > nowMs ? new Trigger(at, e.rd) : null;
         }
@@ -165,7 +176,8 @@ final class EventStore {
         StringBuilder b = new StringBuilder();
         for (Event e : list) {
             b.append(e.id).append('|').append(e.rd).append('|').append(e.minutes).append('|').append(e.remind).append('|')
-             .append(e.yearly ? 1 : 0).append('|').append(e.hid).append('|').append(e.hd).append('|').append(esc(e.title)).append('\n');
+             .append(e.repeat).append('|').append(e.hid).append('|').append(e.hd).append('|').append(esc(e.title))
+             .append('|').append(esc(e.location)).append('|').append(esc(e.notes)).append('\n');
         }
         return b.toString();
     }
@@ -181,8 +193,9 @@ final class EventStore {
             try {
                 Event e = new Event();
                 e.id = Long.parseLong(p[0]); e.rd = Integer.parseInt(p[1]); e.minutes = Integer.parseInt(p[2]);
-                e.remind = Integer.parseInt(p[3]); e.yearly = p[4].equals("1"); e.hid = p[5];
+                e.remind = Integer.parseInt(p[3]); e.repeat = Integer.parseInt(p[4]); e.hid = p[5];
                 e.hd = Integer.parseInt(p[6]); e.title = unesc(p[7]);
+                if (p.length > 9) { e.location = unesc(p[8]); e.notes = unesc(p[9]); }
                 list.add(e);
                 if (e.id >= nextId) nextId = e.id + 1;
             } catch (NumberFormatException ex) {

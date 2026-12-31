@@ -9,21 +9,21 @@ final class Model {
     static final int UP = 1, DOWN = 2, LEFT = 3, RIGHT = 4, OK = 5, BACK = 6, PGUP = 7, PGDN = 8, KT = 9, KC = 10, KS = 11,
             SOFTL = 12, SOFTR = 13, MENU = 14;
     // screens and calendar modes
-    static final int V_CAL = 0, V_CONV = 1, V_SET = 2, V_DAY = 3, V_EDIT = 4, V_UP = 5, V_WEEK = 6;
+    static final int V_CAL = 0, V_CONV = 1, V_SET = 2, V_DAY = 3, V_EDIT = 4, V_UP = 5, V_WEEK = 6, V_HOLS = 7;
     static final int M_BROWSE = 0, M_DAY = 1;
     // touch / on-screen actions
     static final int A_PREV = 1, A_NEXT = 2, A_YUP = 3, A_YDOWN = 4, A_CELL = 5, A_TOGGLE = 10, A_FIELD = 11, A_ADJ = 12,
             A_SHOW = 13, A_SETROW = 14, A_SOFTL = 15, A_SOFTR = 16, A_OK = 17, A_ROW = 18, A_MENUITEM = 19, A_MENUCLOSE = 20,
             A_BACK = 21, A_CELLRD = 22;
     // editor rows
-    static final int F_TITLE = 0, F_TIME = 1, F_REMIND = 2, F_REPEAT = 3, F_SAVE = 4, F_DELETE = 5;
-    static final int MENU_ITEMS = 7;
+    static final int F_TITLE = 0, F_TIME = 1, F_REMIND = 2, F_REPEAT = 3, F_PLACE = 4, F_NOTES = 5, F_SAVE = 6, F_DELETE = 7;
+    static final int MENU_ITEMS = 9;
 
     static final int MINY = 3762, MAXY = 9999;
 
     /** Things only the Android layer can do (dialogs, permissions). */
     interface Host {
-        void promptTitle(String current);
+        void promptText(String label, String current);
         void promptTime(int minutes);
         void notifyPermission();
     }
@@ -31,6 +31,8 @@ final class Model {
     // settings
     final boolean he = false; // the interface is English; the calendar itself shows Hebrew and Gregorian together
     boolean israel = false, invY = false, chabad = true;
+    static final String[] THEME_NAMES = {"Burgundy", "Teal", "Plum"};
+    int theme;
     Runnable onSettingsChanged;
 
     final EventStore store;
@@ -48,6 +50,14 @@ final class Model {
 
     // day screen
     int dayIdx, dayScroll; long pendingDelete; int dayFrom = V_CAL;
+
+    // coming holidays
+    static final class Coming {
+        final int rd; final String name;
+        Coming(int rd, String name) { this.rd = rd; this.name = name; }
+    }
+    final List<Coming> coming = new ArrayList<Coming>();
+    int holIdx, holScroll;
 
     // editor
     EventStore.Event edit; boolean editNew; int editField, editReturn = V_CAL;
@@ -106,17 +116,83 @@ final class Model {
         view = V_DAY; dayIdx = 0; dayScroll = 0; pendingDelete = 0;
     }
     void openWeek() { view = V_WEEK; menuOpen = false; }
+    /** The first day of each holiday, fast and Chabad date in the coming year. */
+    void openHolidays() {
+        coming.clear();
+        List<String> before = new ArrayList<String>();
+        for (int d = todayRD - 1; d <= todayRD + 385 && coming.size() < 60; d++) {
+            HebCal.HDate h = HebCal.rdToHeb(d);
+            List<String> now = new ArrayList<String>();
+            for (HebCal.Hol x : holidays(h.y, h.id, h.d, HebCal.dow(d))) {
+                now.add(x.k);
+                if (d < todayRD || before.contains(x.k) || x.t.equals("omer") || x.k.startsWith("erev_")
+                        || x.k.equals("rc") || x.k.equals("chm") || x.k.equals("rh2") || x.k.equals("sukkot2")
+                        || x.k.equals("pesach2") || x.k.equals("shavuot2") || x.k.equals("bechorim")) continue;
+                String n = holName(x);
+                int cut = n.indexOf(" · ");
+                coming.add(new Coming(d, cut > 0 ? n.substring(0, cut) : n));
+            }
+            before = now;
+        }
+        holIdx = 0; holScroll = 0; view = V_HOLS;
+    }
+    String inDays(int rd) {
+        int n = rd - todayRD;
+        return n == 0 ? "Today" : n == 1 ? "Tomorrow" : "In " + n + " days";
+    }
     void openSettings() { view = V_SET; setIdx = 0; }
     void openConv() { cf = 1; convInit(selRD()); view = V_CONV; }
     void openUpcoming() {
         up.clear();
+        query = null;
         for (int d = todayRD; d <= todayRD + 365 && up.size() < 80; d++) {
-            for (EventStore.Event e : store.on(d)) up.add(new Up(d, e));
+            for (EventStore.Event e : store.on(d)) {
+                boolean listed = false;
+                if (e.repeat != EventStore.ONCE) for (Up u : up) if (u.e.id == e.id) listed = true;
+                if (!listed) up.add(new Up(d, e));
+            }
         }
         upIdx = 0; upScroll = 0; view = V_UP;
     }
+    /** The text being searched for, or null when the list shows upcoming events. */
+    String query;
+    private boolean searching;
+    private int typing = F_TITLE;
+    void askSearch() { searching = true; if (host != null) host.promptText("Search events", ""); }
+    /** Matches title, location and notes; shows each event at its next date (its own date if it is past). */
+    void search(String q) {
+        String want = q.trim().toLowerCase(java.util.Locale.ROOT);
+        if (want.length() == 0) return;
+        up.clear();
+        for (EventStore.Event e : store.list) {
+            if (!(e.title + "\n" + e.location + "\n" + e.notes).toLowerCase(java.util.Locale.ROOT).contains(want)) continue;
+            int when = e.rd;
+            for (int d = Math.max(todayRD, e.rd); d <= todayRD + 400; d++) if (store.occursOn(e, d)) { when = d; break; }
+            up.add(new Up(when, e));
+        }
+        java.util.Collections.sort(up, new java.util.Comparator<Up>() {
+            @Override public int compare(Up a, Up b) { return a.rd - b.rd; }
+        });
+        query = q.trim(); upIdx = 0; upScroll = 0; view = V_UP;
+    }
+    void askField(int f) {
+        searching = false; typing = f;
+        if (host == null) return;
+        if (f == F_TITLE) host.promptText(s(S_TITLE), edit.title);
+        else if (f == F_PLACE) host.promptText("Location", edit.location);
+        else host.promptText("Notes", edit.notes);
+    }
+    void textEntered(String t) {
+        if (searching) { searching = false; search(t == null ? "" : t); }
+        else if (edit != null) {
+            String v = t == null ? "" : t;
+            if (typing == F_TITLE) edit.title = v; else if (typing == F_PLACE) edit.location = v; else edit.notes = v;
+        }
+    }
+
     void changeSetting(int i) {
-        if (i == 0) israel = !israel; else if (i == 1) chabad = !chabad; else invY = !invY;
+        if (i == 0) israel = !israel; else if (i == 1) chabad = !chabad; else if (i == 2) invY = !invY;
+        else theme = (theme + 1) % THEME_NAMES.length;
         if (onSettingsChanged != null) onSettingsChanged.run();
     }
 
@@ -174,7 +250,17 @@ final class Model {
     }
     void setTitle(String t) { if (edit != null) edit.title = t == null ? "" : t; }
     void setTime(int minutes) { if (edit != null) edit.minutes = clamp(minutes, 0, 1439); }
-    int editRows() { return editNew ? 5 : 6; }
+    int editRows() { return editNew ? 7 : 8; }
+    String repeatLabel(int r) {
+        String[] n = {s(S_ONCE), s(S_YEARLY), "Every day", "Every week", "Every month (Hebrew)", "Every year (English date)"};
+        return n[r >= 0 && r < n.length ? r : 0];
+    }
+    private void cycleRepeat(int dir) {
+        int[] r = EventStore.REPEATS;
+        int i = 0;
+        for (int j = 0; j < r.length; j++) if (r[j] == edit.repeat) i = j;
+        edit.repeat = r[wrap(i + dir, 0, r.length - 1)];
+    }
 
     private void stepTime(int dir) {
         int m = edit.minutes;
@@ -190,6 +276,7 @@ final class Model {
     }
     private void saveEdit() {
         edit.title = edit.title.trim();
+        edit.location = edit.location.trim(); edit.notes = edit.notes.trim();
         if (edit.title.length() == 0) edit.title = s(S_EVENT);
         store.save(edit);
         if (edit.remind >= 0 && host != null) host.notifyPermission();
@@ -212,13 +299,15 @@ final class Model {
             case V_EDIT: return keyEdit(k);
             case V_UP: return keyUp(k);
             case V_WEEK: return keyWeek(k);
+            case V_HOLS: return keyHolidays(k);
             case V_CONV: return keyConv(k);
             default: return keySettings(k);
         }
     }
 
     String[] menuLabels() {
-        return new String[]{s(S_TODAY), s(S_WEEKV), s(S_DAILYV), s(S_ADDEV), s(S_UPCOMING), s(S_CONVERT), s(S_SETTINGS)};
+        return new String[]{s(S_TODAY), s(S_WEEKV), s(S_DAILYV), s(S_ADDEV), s(S_UPCOMING), "Search events", "Coming holidays",
+                s(S_CONVERT), s(S_SETTINGS)};
     }
     private void runMenu(int i) {
         menuOpen = false;
@@ -227,7 +316,9 @@ final class Model {
         else if (i == 2) openDay();
         else if (i == 3) addEvent();
         else if (i == 4) openUpcoming();
-        else if (i == 5) openConv();
+        else if (i == 5) askSearch();
+        else if (i == 6) openHolidays();
+        else if (i == 7) openConv();
         else openSettings();
     }
 
@@ -277,6 +368,16 @@ final class Model {
         return true;
     }
 
+    private boolean keyHolidays(int k) {
+        int n = coming.size();
+        if (k == BACK || k == SOFTR) { view = V_CAL; return true; }
+        if (k == UP) holIdx = clamp(holIdx - 1, 0, Math.max(0, n - 1));
+        else if (k == DOWN) holIdx = clamp(holIdx + 1, 0, Math.max(0, n - 1));
+        else if (k == OK) { if (n > 0) showDate(coming.get(holIdx).rd); }
+        else return false;
+        return true;
+    }
+
     private boolean keyDay(int k) {
         List<EventStore.Event> ev = dayEvents();
         int n = ev.size();
@@ -308,15 +409,15 @@ final class Model {
             int d = k == RIGHT ? 1 : -1;
             if (editField == F_TIME) stepTime(d);
             else if (editField == F_REMIND) cycleRemind(d);
-            else if (editField == F_REPEAT) edit.yearly = !edit.yearly;
+            else if (editField == F_REPEAT) cycleRepeat(d);
             return true;
         }
         if (k == OK) {
             switch (editField) {
-                case F_TITLE: if (host != null) host.promptTitle(edit.title); break;
+                case F_TITLE: case F_PLACE: case F_NOTES: askField(editField); break;
                 case F_TIME: if (host != null) host.promptTime(edit.minutes < 0 ? 9 * 60 : edit.minutes); else stepTime(1); break;
                 case F_REMIND: cycleRemind(1); break;
-                case F_REPEAT: edit.yearly = !edit.yearly; break;
+                case F_REPEAT: cycleRepeat(1); break;
                 case F_SAVE: saveEdit(); break;
                 default: deleteEdit(); break;
             }
@@ -357,8 +458,8 @@ final class Model {
 
     private boolean keySettings(int k) {
         if (k == BACK || k == SOFTR) { view = V_CAL; return true; }
-        if (k == UP) setIdx = clamp(setIdx - 1, 0, 2);
-        else if (k == DOWN) setIdx = clamp(setIdx + 1, 0, 2);
+        if (k == UP) setIdx = clamp(setIdx - 1, 0, 3);
+        else if (k == DOWN) setIdx = clamp(setIdx + 1, 0, 3);
         else if (k == LEFT || k == RIGHT || k == OK) changeSetting(setIdx);
         else return false;
         return true;
@@ -391,6 +492,7 @@ final class Model {
                 if (view == V_DAY) { dayIdx = arg; key(OK); }
                 else if (view == V_EDIT) { editField = arg; key(OK); }
                 else if (view == V_UP) { upIdx = arg; key(OK); }
+                else if (view == V_HOLS) { holIdx = arg; key(OK); }
                 else if (view == V_WEEK) { int t = selRD() - HebCal.dow(selRD()) + arg; if (t == selRD()) openDay(); else goRD(t); }
                 break;
             default: break;
@@ -410,7 +512,7 @@ final class Model {
         switch (view) {
             case V_CAL: return menuOpen ? s(S_SELECT) : mode == M_BROWSE ? s(S_SELECT) : s(S_OPEN);
             case V_DAY: return dayIdx < dayEvents().size() ? s(S_EDIT) : s(S_ADDEV);
-            case V_WEEK: return s(S_OPEN);
+            case V_WEEK: case V_HOLS: return s(S_OPEN);
             default: return s(S_SELECT);
         }
     }
