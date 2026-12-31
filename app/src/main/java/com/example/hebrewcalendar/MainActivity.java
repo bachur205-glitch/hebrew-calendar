@@ -12,10 +12,12 @@ import android.os.Bundle;
 import android.text.InputType;
 import android.text.format.DateFormat;
 import android.view.View;
+import android.view.ViewTreeObserver;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.TimePicker;
 
 import java.util.Calendar;
@@ -27,7 +29,7 @@ public class MainActivity extends Activity implements Model.Host {
     private EventStore store;
 
     private void hideNavigation() {
-        // lay the app out under the bottom bar, so phones that keep the bar show the app through it
+        // lay the app out under the bottom bar, so phones that keep an empty bar show the app through it
         int under = View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
         if (Build.VERSION.SDK_INT >= 26) under |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR; // dark icons, if any
         getWindow().getDecorView().setSystemUiVisibility(under);
@@ -47,6 +49,19 @@ public class MainActivity extends Activity implements Model.Host {
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) hideNavigation();
+    }
+
+    private FrameLayout frame;
+
+    /** Some phones draw the clock bar over the app. Measure the overlap and move the calendar down by it. */
+    private void stayBelowClockBar() {
+        int id = getResources().getIdentifier("status_bar_height", "dimen", "android");
+        if (id == 0) return;
+        int[] at = new int[2];
+        frame.getLocationOnScreen(at);
+        int overlap = Math.max(0, getResources().getDimensionPixelSize(id) - at[1]);
+        if ((getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_FULLSCREEN) != 0) overlap = 0;
+        if (frame.getPaddingTop() != overlap) frame.setPadding(0, overlap, 0, 0);
     }
 
     /** Status and navigation bars follow the chosen theme. */
@@ -83,6 +98,7 @@ public class MainActivity extends Activity implements Model.Host {
                 Reminders.prefs(MainActivity.this).edit().putBoolean("israel", model.israel)
                         .putBoolean("invY", model.invY).putBoolean("chabad", model.chabad).putInt("theme", model.theme).apply();
                 paintBars();
+                if (frame != null) frame.setBackgroundColor(CalView.THEMES[model.theme][0]);
             }
         };
         view = new CalView(this, model);
@@ -90,7 +106,13 @@ public class MainActivity extends Activity implements Model.Host {
             view.regular = Typeface.createFromAsset(getAssets(), "font-regular.ttf");
             view.heavy = Typeface.createFromAsset(getAssets(), "font-bold.ttf");
         } catch (RuntimeException e) { /* keep the system font */ }
-        setContentView(view);
+        frame = new FrameLayout(this);
+        frame.setBackgroundColor(CalView.THEMES[model.theme][0]); // shows behind the clock bar
+        frame.addView(view);
+        setContentView(frame);
+        frame.getViewTreeObserver().addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
+            @Override public void onGlobalLayout() { stayBelowClockBar(); }
+        });
         hideNavigation();
         view.requestFocus();
         handle(getIntent());
