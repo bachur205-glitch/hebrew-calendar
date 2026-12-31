@@ -2,9 +2,12 @@ package com.example.hebrewcalendar;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
+import android.graphics.Shader;
+import android.graphics.Typeface;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
@@ -16,8 +19,9 @@ import java.util.List;
 public class CalView extends View {
     private static final int BLUE = 0xFF1565C0, BLUE_D = 0xFF0D47A1, BLUE_L = 0xFFE3F0FC;
     private static final int GREEN = 0xFF2E9E5B, GREEN_D = 0xFF1F7A43, GREEN_L = 0xFFE4F5EA;
+    private static final int NAVY = 0xFF0B2A5B, BG = 0xFFEDF2F9, GOLD = 0xFFF5C451, SHAB = 0xFFE9F6EE, SHADOW = 0x140B2A5B;
     private static final int INK = 0xFF12304F, MUTE = 0xFF6B84A0, GRID = 0xFFE3ECF6, WHITE = 0xFFFFFFFF;
-    private static final int ORANGE = 0xFFF28C28, CELL_IN = 0xFFE8EDF2, CELL_OUT = 0xFFFFFFFF, FADED = 0xFFB4C0CC, GRID_OUT = 0xFFEEF2F7;
+    private static final int ORANGE = 0xFFF28C28, FADED = 0xFFA9B7C8;
     private static final int GLOW = 0x401565C0, CHIP_RC = 0xFF9CC3EC, SCRIM = 0x66102A43;
 
     private static final class Hit {
@@ -33,6 +37,9 @@ public class CalView extends View {
     private Canvas cv;
     private float u;  // layout unit: 1% of the shorter screen side (may be shrunk per screen)
     private float u0; // the unshrunk unit, used for the soft-key bar
+
+    /** Hebrew serif for titles and Hebrew dates; MainActivity swaps in the bundled font. */
+    Typeface serif = Typeface.SERIF;
 
     public CalView(Context ctx, Model model) {
         super(ctx);
@@ -60,6 +67,22 @@ public class CalView extends View {
         p.setStyle(Paint.Style.FILL);
         p.setColor(color);
         cv.drawCircle(x, y, rad, p);
+    }
+    private void gradient(float l, float t, float rt, float b, float rad, int top, int bottom) {
+        p.setShader(new LinearGradient(l, t, l, b, top, bottom, Shader.TileMode.CLAMP));
+        fill(l, t, rt, b, rad, 0xFF000000);
+        p.setShader(null);
+    }
+    /** A white (or tinted) rounded card with a soft shadow. */
+    private void card(float l, float t, float rt, float b, float rad, int color) {
+        fill(l, t + 0.55f * u, rt, b + 0.55f * u, rad, SHADOW);
+        fill(l, t, rt, b, rad, color);
+    }
+    /** Centred text in the Hebrew serif. */
+    private void title(String s, float x, float cy, float size, int color, float maxW) {
+        p.setTypeface(serif);
+        center(s, x, cy, size, color, false, maxW);
+        p.setTypeface(Typeface.DEFAULT);
     }
     /** Draws text vertically centred on cy. Shrinks to fit maxW (use 0 for no limit). */
     private void text(String s, float x, float cy, float size, int color, boolean bold, Paint.Align al, float maxW) {
@@ -103,9 +126,9 @@ public class CalView extends View {
         stroke(l, t, rt, b, rad, BLUE, 0.7f * u);
     }
     private void button(float l, float t, float rt, float b, String label, int bg, int fg, boolean focus, int a, int arg) {
-        fill(l, t, rt, b, 1.4f * u, bg);
+        card(l, t, rt, b, 2.4f * u, bg);
         center(label, (l + rt) / 2, (t + b) / 2, 3.7f * u, fg, true, rt - l - 1.5f * u);
-        if (focus) focusRing(l, t, rt, b, 1.4f * u);
+        if (focus) focusRing(l, t, rt, b, 2.4f * u);
         hit(l, t, rt, b, a, arg, 0);
     }
 
@@ -117,7 +140,7 @@ public class CalView extends View {
         int w = getWidth(), h = getHeight();
         if (w == 0 || h == 0) return;
         u = u0 = Math.min(w, h) / 100f;
-        c.drawColor(WHITE);
+        c.drawColor(BG);
         switch (m.view) {
             case Model.V_CAL: drawCalendar(w, h); break;
             case Model.V_DAY: drawDay(w, h); break;
@@ -135,22 +158,32 @@ public class CalView extends View {
     /** The three soft-key labels along the bottom. Tapping them does the same as pressing the keys. */
     private void drawSoftBar(int w, int h) {
         float bh = 9 * u0, y = h - bh;
-        fill(0, y, w, h, 0, BLUE_L);
-        fill(0, y, w, y + 0.25f * u0, 0, GRID);
+        fill(0, y - 0.6f * u0, w, y, 0, SHADOW);
+        fill(0, y, w, h, 0, WHITE);
         float third = w / 3f;
-        text(m.softL(), 2.5f * u0, y + bh / 2, 5f * u0, BLUE_D, true, Paint.Align.LEFT, third - 3 * u0);
-        center(m.softC(), w / 2f, y + bh / 2, 5f * u0, GREEN_D, true, third - 2 * u0);
-        text(m.softR(), w - 2.5f * u0, y + bh / 2, 5f * u0, BLUE_D, true, Paint.Align.RIGHT, third - 3 * u0);
+        text(m.softL(), 3f * u0, y + bh / 2, 4.8f * u0, BLUE_D, true, Paint.Align.LEFT, third - 3 * u0);
+        String mid = m.softC();
+        if (mid.length() > 0) {
+            float half = Math.min(third / 2 - 0.5f * u0, textWidth(mid, 4.8f * u0, true) / 2 + 4 * u0);
+            gradient(w / 2f - half, y + 1.1f * u0, w / 2f + half, h - 1.1f * u0, bh, BLUE, BLUE_D);
+            center(mid, w / 2f, y + bh / 2, 4.8f * u0, WHITE, true, 2 * half - 2 * u0);
+        }
+        text(m.softR(), w - 3f * u0, y + bh / 2, 4.8f * u0, BLUE_D, true, Paint.Align.RIGHT, third - 3 * u0);
         hit(0, y, third, h, Model.A_SOFTL, 0, 0);
         hit(third, y, 2 * third, h, Model.A_OK, 0, 0);
         hit(2 * third, y, w, h, Model.A_SOFTR, 0, 0);
     }
 
+    private void headerBack(int w, float hh) {
+        gradient(0, 0, w, hh, 0, NAVY, BLUE);
+        fill(0, hh - 0.7f * u, w, hh, 0, GOLD);
+    }
+
     private void drawHeader(int w, float hh, String title, String sub, String line3) {
-        fill(0, 0, w, hh, 0, BLUE);
-        center(title, w / 2f, hh * 0.30f, 8f * u, WHITE, true, w - 28 * u);
-        if (sub != null) center(sub, w / 2f, hh * 0.52f, 4.6f * u, WHITE, false, w - 28 * u);
-        if (line3 != null) center(line3, w / 2f, hh * 0.69f, 3.8f * u, 0xDDFFFFFF, false, w - 4 * u);
+        headerBack(w, hh);
+        title(title, w / 2f, hh * 0.28f, 9f * u, WHITE, w - 28 * u);
+        if (sub != null) center(sub, w / 2f, hh * 0.52f, 4.3f * u, GOLD, false, w - 28 * u);
+        if (line3 != null) center(line3, w / 2f, hh * 0.69f, 3.8f * u, 0xE6FFFFFF, false, w - 4 * u);
     }
 
     private void navCircles(float cy, int actLeft, int actRight) {
@@ -171,16 +204,17 @@ public class CalView extends View {
             String hol = m.holidayLine(m.y, m.id, m.sel, wd);
             if (hol.length() > 0) line3 += "  ·  " + hol;
         }
-        drawHeader(w, hh, Model.monthName(m.id, true) + " " + HebCal.gematria(m.y % 1000), gregSpan(), line3);
+        drawHeader(w, hh, Model.monthName(m.id, true) + " " + HebCal.gematria(m.y % 1000),
+                Model.monthName(m.id, false) + "  ·  " + gregSpan(), line3);
         center("בס״ד", w - 7 * u, hh * 0.07f, 2.6f * u, 0xCCFFFFFF, false, 12 * u);
         // month arrows sit where the keys point (in Hebrew, "next" is on the left)
         navCircles(hh * 0.40f, m.he ? Model.A_NEXT : Model.A_PREV, m.he ? Model.A_PREV : Model.A_NEXT);
         // year row
         float yy = hh * 0.86f, bw = 6.5f * u, bh = 4.6f * u;
-        center(String.valueOf(m.y), w / 2f, yy, 5f * u, WHITE, true, 0);
+        title(String.valueOf(m.y), w / 2f, yy - 0.3f * u, 5.4f * u, WHITE, 0);
         float lb = w / 2f - 13 * u, rb = w / 2f + 13 * u;
-        fill(lb - bw / 2, yy - bh / 2, lb + bw / 2, yy + bh / 2, 1.2f * u, 0x30FFFFFF);
-        fill(rb - bw / 2, yy - bh / 2, rb + bw / 2, yy + bh / 2, 1.2f * u, 0x30FFFFFF);
+        fill(lb - bw / 2, yy - bh / 2, lb + bw / 2, yy + bh / 2, 1.6f * u, 0x2EFFFFFF);
+        fill(rb - bw / 2, yy - bh / 2, rb + bw / 2, yy + bh / 2, 1.6f * u, 0x2EFFFFFF);
         triangle(lb, yy, 1.5f * u, false, WHITE);
         triangle(rb, yy, 1.5f * u, true, WHITE);
         hit(lb - bw / 2, yy - bh / 2, lb + bw / 2, yy + bh / 2, m.upDir() > 0 ? Model.A_YDOWN : Model.A_YUP, 0, 0);
@@ -204,10 +238,9 @@ public class CalView extends View {
         int len = ms[HebCal.monthIdx(ms, m.id)].len;
         int first = HebCal.hebToRD(m.y, m.id, 1), sd = HebCal.dow(first);
         int rows = (sd + len + 6) / 7;
-        float wdh = 5 * u, cw = gw / 7f, rh = (gh - wdh) / rows;
-        fill(gx, gy, gx + gw, gy + wdh, 1f * u, BLUE_L);
+        float wdh = 5.4f * u, cw = gw / 7f, rh = (gh - wdh) / rows, gp = 0.35f * u, rad = 1.7f * u;
         for (int i = 0; i < 7; i++) {
-            center(i == 6 ? "שבת" : m.wdShort(i), gx + (i + 0.5f) * cw, gy + wdh / 2, 3.1f * u, i == 6 ? GREEN_D : BLUE, true, cw);
+            center(i == 6 ? "שבת" : m.wdShort(i), gx + (i + 0.5f) * cw, gy + wdh / 2, 3.1f * u, i == 6 ? GREEN_D : BLUE_D, true, cw);
         }
         float unit = Math.min(cw, rh * 0.85f);
         float curL = 0, curT = 0; boolean haveCur = false;
@@ -219,14 +252,16 @@ public class CalView extends View {
             int rd = first + d - 1;
             HebCal.HDate hd = in ? null : HebCal.rdToHeb(rd);
             boolean today = rd == m.todayRD;
-            fill(l, t, l + cw, t + rh, 0, today ? GREEN : in ? CELL_IN : CELL_OUT);
-            stroke(l, t, l + cw, t + rh, 0, in ? 0xFFC3D0E0 : GRID_OUT, 0.25f * u);
-            int hebC = today ? WHITE : in ? INK : FADED, grC = today ? 0xE6FFFFFF : in ? MUTE : FADED;
+            if (today) gradient(l + gp, t + gp, l + cw - gp, t + rh - gp, rad, GREEN, GREEN_D);
+            else if (in) card(l + gp, t + gp, l + cw - gp, t + rh - gp - 0.4f * u, rad, col == 6 ? SHAB : WHITE);
+            int hebC = today ? WHITE : in ? (col == 6 ? GREEN_D : NAVY) : FADED, grC = today ? 0xE6FFFFFF : in ? MUTE : FADED;
             // Hebrew day: top right; Gregorian day: bottom left
-            text(HebCal.gematria(in ? d : hd.d), l + cw - 1.1f * u, t + rh * 0.22f, unit * 0.44f, hebC, in, Paint.Align.RIGHT, cw - 1.6f * u);
+            p.setTypeface(serif);
+            text(HebCal.gematria(in ? d : hd.d), l + cw - 1.3f * u, t + rh * 0.25f, unit * (in ? 0.50f : 0.40f), hebC, false, Paint.Align.RIGHT, cw - 1.8f * u);
+            p.setTypeface(Typeface.DEFAULT);
             HebCal.GDate g = HebCal.rdToGreg(rd);
             String gs = g.d == 1 ? g.d + " " + m.gms(g.m) : String.valueOf(g.d);
-            text(gs, l + 1.1f * u, t + rh * 0.85f, unit * 0.27f, grC, false, Paint.Align.LEFT, cw - 1.6f * u);
+            text(gs, l + 1.3f * u, t + rh * 0.82f, unit * 0.27f, grC, false, Paint.Align.LEFT, cw - 1.8f * u);
             if (in) {
                 // coloured bars: blue = holiday / fast, green = Chabad day (or Yom Tov), orange = your event
                 List<HebCal.Hol> hs = m.holidays(m.y, m.id, d, i % 7);
@@ -237,23 +272,24 @@ public class CalView extends View {
                 }
                 int n = (hol ? 1 : 0) + (major ? 1 : 0) + (chab ? 1 : 0) + (ev ? 1 : 0);
                 if (n > 0) {
-                    float bw = (cw - 2.2f * u - (n - 1) * 0.5f * u) / n, bh = Math.max(1.3f * u, rh * 0.13f), bx = l + 1.1f * u, by = t + rh * 0.50f;
+                    float bw = (cw - 2.8f * u - (n - 1) * 0.5f * u) / n, bh = Math.max(1.2f * u, rh * 0.10f), bx = l + 1.4f * u, by = t + rh * 0.52f;
                     if (hol) { fill(bx, by, bx + bw, by + bh, bh / 2, today ? WHITE : BLUE); bx += bw + 0.5f * u; }
-                    if (major) { fill(bx, by, bx + bw, by + bh, bh / 2, today ? WHITE : GREEN_D); bx += bw + 0.5f * u; }
+                    if (major) { fill(bx, by, bx + bw, by + bh, bh / 2, today ? WHITE : GOLD); bx += bw + 0.5f * u; }
                     if (chab) { fill(bx, by, bx + bw, by + bh, bh / 2, today ? WHITE : GREEN); bx += bw + 0.5f * u; }
                     if (ev) fill(bx, by, bx + bw, by + bh, bh / 2, today ? WHITE : ORANGE);
                 }
             }
             if (in && d == m.sel) {
-                if (m.mode == Model.M_DAY) { curL = l; curT = t; haveCur = true; }
-                else stroke(l + 0.3f * u, t + 0.3f * u, l + cw - 0.3f * u, t + rh - 0.3f * u, 0, BLUE, 0.5f * u);
+                if (m.mode == Model.M_DAY) { curL = l + gp; curT = t + gp; haveCur = true; }
+                else stroke(l + gp, t + gp, l + cw - gp, t + rh - gp, rad, BLUE, 0.6f * u);
             }
             if (in) hit(l, t, l + cw, t + rh, Model.A_CELL, d, 0);
             else hit(l, t, l + cw, t + rh, Model.A_CELLRD, rd, 0);
         }
         if (haveCur) {
-            stroke(curL - 0.2f * u, curT - 0.2f * u, curL + cw + 0.2f * u, curT + rh + 0.2f * u, 0.6f * u, GLOW, 2.2f * u);
-            stroke(curL, curT, curL + cw, curT + rh, 0.4f * u, BLUE, 0.9f * u);
+            float rt = curL + cw - 2 * gp, b = curT + rh - 2 * gp;
+            stroke(curL - 0.2f * u, curT - 0.2f * u, rt + 0.2f * u, b + 0.2f * u, rad, GLOW, 2.2f * u);
+            stroke(curL, curT, rt, b, rad, BLUE, 1f * u);
         }
     }
 
@@ -265,13 +301,13 @@ public class CalView extends View {
         String[] items = m.menuLabels();
         float rowH = 12 * u, pw = Math.min(w - 4 * u, 72 * u), ph = items.length * rowH + 2 * u;
         float x = w - 2 * u - pw, y = h - soft - 1.5f * u - ph;
-        fill(x, y, x + pw, y + ph, 2 * u, WHITE);
-        stroke(x, y, x + pw, y + ph, 2 * u, BLUE, 0.4f * u);
+        fill(x, y + 1.2f * u, x + pw, y + ph + 1.2f * u, 3 * u, 0x330B2A5B);
+        fill(x, y, x + pw, y + ph, 3 * u, WHITE);
         hit(x, y, x + pw, y + ph, Model.A_MENUCLOSE + 100, 0, 0); // swallow taps on the panel gaps (unknown action = no-op)
         for (int i = 0; i < items.length; i++) {
             float ty = y + u + i * rowH;
             boolean foc = i == m.menuIdx;
-            if (foc) fill(x + 0.8f * u, ty, x + pw - 0.8f * u, ty + rowH, 1.4f * u, BLUE);
+            if (foc) gradient(x + 1.2f * u, ty + 0.4f * u, x + pw - 1.2f * u, ty + rowH - 0.4f * u, 2.4f * u, BLUE, BLUE_D);
             text(items[i], m.he ? x + pw - 3 * u : x + 3 * u, ty + rowH / 2, 5.4f * u, foc ? WHITE : INK, foc,
                     m.he ? Paint.Align.RIGHT : Paint.Align.LEFT, pw - 6 * u);
             hit(x, ty, x + pw, ty + rowH, Model.A_MENUITEM, i, 0);
@@ -290,11 +326,13 @@ public class CalView extends View {
         List<Model.Info> info = m.dayInfo(rd);
         for (int i = 0; i < info.size() && i < 4; i++) {
             Model.Info f = info.get(i);
-            int bg = f.kind == Model.I_PARSHA ? GREEN_L : f.kind == Model.I_CHABAD ? GREEN_L : f.kind == Model.I_OMER ? 0xFFF4F6F8 : BLUE_L;
+            int bg = f.kind == Model.I_PARSHA ? GREEN_L : f.kind == Model.I_CHABAD ? GREEN_L : WHITE;
             int fg = f.kind == Model.I_PARSHA || f.kind == Model.I_CHABAD ? GREEN_D : f.kind == Model.I_OMER ? MUTE : BLUE_D;
-            fill(2 * u, infoTop, w - 2 * u, infoTop + ih, 1.6f * u, bg);
-            fill(2 * u, infoTop + 1.2f * u, 3.2f * u, infoTop + ih - 1.2f * u, 0.5f * u, f.kind == Model.I_PARSHA ? GREEN : f.kind == Model.I_CHABAD ? GREEN : f.kind == Model.I_MAJOR ? GREEN_D : f.kind == Model.I_OMER ? FADED : BLUE);
-            text(f.text, 5 * u, infoTop + ih / 2, 5f * u, fg, f.kind != Model.I_OMER, Paint.Align.LEFT, w - 11 * u);
+            card(2 * u, infoTop, w - 2 * u, infoTop + ih, 2.4f * u, bg);
+            fill(2 * u, infoTop + 1.2f * u, 3.2f * u, infoTop + ih - 1.2f * u, 0.5f * u, f.kind == Model.I_PARSHA ? GREEN : f.kind == Model.I_CHABAD ? GREEN : f.kind == Model.I_MAJOR ? GOLD : f.kind == Model.I_OMER ? FADED : BLUE);
+            if (f.kind == Model.I_PARSHA) p.setTypeface(serif);
+            text(f.text, 5 * u, infoTop + ih / 2, f.kind == Model.I_PARSHA ? 5.8f * u : 5f * u, fg, f.kind != Model.I_OMER && f.kind != Model.I_PARSHA, Paint.Align.LEFT, w - 11 * u);
+            p.setTypeface(Typeface.DEFAULT);
             infoTop += ih + 1.2f * u;
         }
         List<EventStore.Event> ev = m.dayEvents();
@@ -309,7 +347,7 @@ public class CalView extends View {
         for (int i = m.dayScroll; i <= n && i < m.dayScroll + visible; i++) {
             float y = top + (i - m.dayScroll) * (rowH + gap);
             boolean foc = i == m.dayIdx;
-            fill(x, y, x + rw, y + rowH, 1.6f * u, i < n ? BLUE_L : GREEN_L);
+            card(x, y, x + rw, y + rowH, 2.4f * u, i < n ? WHITE : GREEN_L);
             if (i < n) {
                 EventStore.Event e = ev.get(i);
                 float tw = 18 * u;
@@ -324,7 +362,7 @@ public class CalView extends View {
             } else {
                 center("+  " + m.s(Model.S_ADDEV), x + rw / 2, y + rowH / 2, 4.2f * u, GREEN_D, true, rw - 4 * u);
             }
-            if (foc) focusRing(x, y, x + rw, y + rowH, 1.6f * u);
+            if (foc) focusRing(x, y, x + rw, y + rowH, 2.4f * u);
             hit(x, y, x + rw, y + rowH, Model.A_ROW, i, 0);
         }
     }
@@ -347,9 +385,9 @@ public class CalView extends View {
             HebCal.GDate gd = HebCal.rdToGreg(rd);
             float y = top + i * (rowH + gap);
             boolean today = rd == m.todayRD, foc = rd == sel;
-            fill(x, y, x + rw, y + rowH, 1.4f * u, i == 6 ? GREEN_L : BLUE_L);
-            fill(x, y, x + bw, y + rowH, 1.4f * u, today ? GREEN : i == 6 ? 0xFFCDEBD7 : 0xFFCFE2F6);
-            center(HebCal.gematria(hd.d), x + bw / 2, y + rowH * 0.36f, 5.4f * u, today ? WHITE : INK, true, bw - 1.5f * u);
+            card(x, y, x + rw, y + rowH, 2.2f * u, i == 6 ? SHAB : WHITE);
+            fill(x, y, x + bw, y + rowH, 2.2f * u, today ? GREEN : i == 6 ? 0xFFCDEBD7 : BLUE_L);
+            title(HebCal.gematria(hd.d), x + bw / 2, y + rowH * 0.36f, 5.8f * u, today ? WHITE : NAVY, bw - 1.5f * u);
             center(m.wdShort(i) + " " + gd.d, x + bw / 2, y + rowH * 0.76f, 3f * u, today ? 0xE6FFFFFF : MUTE, false, bw - 1 * u);
             StringBuilder l1 = new StringBuilder();
             for (Model.Info f : m.dayInfo(rd)) { if (f.kind == Model.I_OMER) continue; if (l1.length() > 0) l1.append("  ·  "); l1.append(f.text); }
@@ -368,14 +406,14 @@ public class CalView extends View {
             } else if (l2.length() > 0) {
                 text(l2.toString(), tx, y + rowH / 2, 4.3f * u, 0xFFC25E00, false, Paint.Align.LEFT, tw);
             }
-            if (foc) focusRing(x, y, x + rw, y + rowH, 1.4f * u);
+            if (foc) focusRing(x, y, x + rw, y + rowH, 2.2f * u);
             hit(x, y, x + rw, y + rowH, Model.A_ROW, i, 0);
         }
     }
 
     // ----------------------------------------------------------------- event editor
     private void drawSubHeader(int w, float hh, String title, String sub) {
-        fill(0, 0, w, hh, 0, BLUE);
+        headerBack(w, hh);
         center(title, w / 2f, sub == null ? hh / 2f : hh * 0.38f, 5.6f * u, WHITE, true, w - 28 * u);
         if (sub != null) center(sub, w / 2f, hh * 0.74f, 3.2f * u, 0xDDFFFFFF, false, w - 8 * u);
         float bx = m.he ? w - 8 * u : 8 * u;
@@ -398,9 +436,8 @@ public class CalView extends View {
         for (int i = 0; i < m.editRows(); i++) {
             boolean foc = m.editField == i;
             if (i < 4) {
-                fill(left, y, left + cw, y + rh, 1.6f * u, foc ? BLUE_L : WHITE);
-                stroke(left, y, left + cw, y + rh, 1.6f * u, foc ? BLUE : GRID, foc ? 0.5f * u : 0.35f * u);
-                if (foc) focusRing(left, y, left + cw, y + rh, 1.6f * u);
+                card(left, y, left + cw, y + rh, 2.4f * u, foc ? BLUE_L : WHITE);
+                if (foc) focusRing(left, y, left + cw, y + rh, 2.4f * u);
                 Paint.Align a1 = m.he ? Paint.Align.RIGHT : Paint.Align.LEFT, a2 = m.he ? Paint.Align.LEFT : Paint.Align.RIGHT;
                 text(labs[i], m.he ? left + cw - 3 * u : left + 3 * u, y + rh / 2, 3.6f * u, MUTE, false, a1, cw * 0.28f);
                 boolean placeholder = i == 0 && e.title.length() == 0;
@@ -431,13 +468,13 @@ public class CalView extends View {
         for (int i = m.upScroll; i < n && i < m.upScroll + visible; i++) {
             Model.Up it = m.up.get(i);
             float y = top + (i - m.upScroll) * (rowH + gap);
-            fill(x, y, x + rw, y + rowH, 1.6f * u, BLUE_L);
+            card(x, y, x + rw, y + rowH, 2.4f * u, WHITE);
             HebCal.HDate hd = HebCal.rdToHeb(it.rd);
             String when = m.gregShort(HebCal.rdToGreg(it.rd), HebCal.dow(it.rd)) + "  ·  " + m.hebStr(hd.y, hd.id, hd.d, m.he)
                     + (it.e.minutes >= 0 ? "  ·  " + m.timeLabel(it.e.minutes) : "");
             text(when, tx, y + rowH * 0.30f, 2.9f * u, GREEN_D, true, al, rw - 6 * u);
             text(it.e.title, tx, y + rowH * 0.68f, 4.3f * u, INK, true, al, rw - 6 * u);
-            if (i == m.upIdx) focusRing(x, y, x + rw, y + rowH, 1.6f * u);
+            if (i == m.upIdx) focusRing(x, y, x + rw, y + rowH, 2.4f * u);
             hit(x, y, x + rw, y + rowH, Model.A_ROW, i, 0);
         }
     }
@@ -449,9 +486,9 @@ public class CalView extends View {
         drawSubHeader(w, hh, m.s(Model.S_CONVTITLE), null);
         float cw = Math.min(w - 6 * u, 115 * u), left = (w - cw) / 2f, y = hh + 3 * u;
         float mh = 10 * u;
-        fill(left, y, left + cw, y + mh, 1.6f * u, BLUE_L);
+        card(left, y, left + cw, y + mh, 2.4f * u, WHITE);
         center((m.g2h ? m.s(Model.S_G2H) : m.s(Model.S_H2G)) + "  ↔", left + cw / 2, y + mh / 2, 4f * u, BLUE_D, true, cw - 3 * u);
-        if (m.cf == 0) focusRing(left, y, left + cw, y + mh, 1.6f * u);
+        if (m.cf == 0) focusRing(left, y, left + cw, y + mh, 2.4f * u);
         hit(left, y, left + cw, y + mh, Model.A_TOGGLE, 0, 0);
         y += mh + 2.5f * u;
         String[] vals, labs = {m.s(Model.S_DAY), m.s(Model.S_MONTH), m.s(Model.S_YEAR)};
@@ -466,9 +503,8 @@ public class CalView extends View {
             for (int q = 0; q < pos; q++) xl += ws[m.he ? 2 - q : q] + gap;
             float xr = xl + ws[j];
             boolean foc = m.cf == j + 1;
-            fill(xl, y, xr, y + sh, 1.6f * u, foc ? BLUE_L : WHITE);
-            stroke(xl, y, xr, y + sh, 1.6f * u, foc ? BLUE : GRID, foc ? 0.5f * u : 0.35f * u);
-            if (foc) focusRing(xl, y, xr, y + sh, 1.6f * u);
+            card(xl, y, xr, y + sh, 2.4f * u, foc ? BLUE_L : WHITE);
+            if (foc) focusRing(xl, y, xr, y + sh, 2.4f * u);
             center(labs[j], (xl + xr) / 2, y + 3.4f * u, 2.6f * u, MUTE, false, ws[j]);
             triangle((xl + xr) / 2, y + 9.5f * u, 2f * u, true, BLUE);
             center(vals[j], (xl + xr) / 2, y + 16.5f * u, 5.4f * u, INK, true, ws[j] - 1.5f * u);
@@ -487,9 +523,9 @@ public class CalView extends View {
         else { r1 = m.gregStr(gd, wd); r2 = m.wd(wd); }
         String hs = m.holidayLine(hd.y, hd.id, hd.d, wd);
         float rh = 28 * u;
-        fill(left, y, left + cw, y + rh, 2f * u, GREEN);
+        gradient(left, y, left + cw, y + rh, 2.8f * u, GREEN, GREEN_D);
         center(m.s(Model.S_RESULT), left + cw / 2, y + 3.4f * u, 2.6f * u, 0xD9FFFFFF, false, 0);
-        center(r1, left + cw / 2, y + 10.5f * u, 6f * u, WHITE, true, cw - 4 * u);
+        title(r1, left + cw / 2, y + 10.5f * u, 6.6f * u, WHITE, cw - 4 * u);
         center(r2, left + cw / 2, y + 17.5f * u, 3.8f * u, 0xF2FFFFFF, false, cw - 4 * u);
         if (hs.length() > 0) center(hs, left + cw / 2, y + 23.5f * u, 3f * u, 0xE6FFFFFF, false, cw - 4 * u);
         y += rh + 2.5f * u;
@@ -507,9 +543,8 @@ public class CalView extends View {
         float cw = Math.min(w - 6 * u, 115 * u), left = (w - cw) / 2f, y = hh + 3 * u, rh = 12 * u;
         for (int i = 0; i < 3; i++) {
             boolean foc = m.setIdx == i;
-            fill(left, y, left + cw, y + rh, 1.8f * u, foc ? BLUE_L : WHITE);
-            stroke(left, y, left + cw, y + rh, 1.8f * u, foc ? BLUE : GRID, foc ? 0.5f * u : 0.35f * u);
-            if (foc) focusRing(left, y, left + cw, y + rh, 1.8f * u);
+            card(left, y, left + cw, y + rh, 2.4f * u, foc ? BLUE_L : WHITE);
+            if (foc) focusRing(left, y, left + cw, y + rh, 2.4f * u);
             Paint.Align a1 = m.he ? Paint.Align.RIGHT : Paint.Align.LEFT, a2 = m.he ? Paint.Align.LEFT : Paint.Align.RIGHT;
             text(labels[i], m.he ? left + cw - 3 * u : left + 3 * u, y + rh / 2, 4f * u, INK, false, a1, cw * 0.45f);
             text(vals[i], m.he ? left + 3 * u : left + cw - 3 * u, y + rh / 2, 4f * u, GREEN_D, true, a2, cw * 0.5f);

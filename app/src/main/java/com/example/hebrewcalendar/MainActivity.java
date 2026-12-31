@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.app.TimePickerDialog;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -67,6 +68,8 @@ public class MainActivity extends Activity implements Model.Host {
             }
         };
         view = new CalView(this, model);
+        try { view.serif = Typeface.createFromAsset(getAssets(), "serif.ttf"); }
+        catch (RuntimeException e) { /* keep the system serif */ }
         setContentView(view);
         view.requestFocus();
         handle(getIntent());
