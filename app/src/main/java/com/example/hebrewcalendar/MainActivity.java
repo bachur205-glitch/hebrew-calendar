@@ -27,6 +27,10 @@ public class MainActivity extends Activity implements Model.Host {
     private EventStore store;
 
     private void hideNavigation() {
+        // lay the app out under the bottom bar, so phones that keep the bar show the app through it
+        int under = View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+        if (Build.VERSION.SDK_INT >= 26) under |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR; // dark icons, if any
+        getWindow().getDecorView().setSystemUiVisibility(under);
         if (Build.VERSION.SDK_INT >= 30) {
             WindowInsetsController c = getWindow().getInsetsController();
             if (c != null) {
@@ -34,8 +38,8 @@ public class MainActivity extends Activity implements Model.Host {
                 c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
             }
         } else if (Build.VERSION.SDK_INT >= 19) {
-            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                    | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+            getWindow().getDecorView().setSystemUiVisibility(under | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
         }
     }
 
@@ -49,7 +53,10 @@ public class MainActivity extends Activity implements Model.Host {
     private void paintBars() {
         if (Build.VERSION.SDK_INT >= 21) {
             getWindow().setStatusBarColor(CalView.THEMES[model.theme][0]);
-            getWindow().setNavigationBarColor(CalView.THEMES[model.theme][2]);
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
+            getWindow().setNavigationBarColor(0x00000000);
+            if (Build.VERSION.SDK_INT >= 29) getWindow().setNavigationBarContrastEnforced(false);
         }
     }
 
@@ -84,6 +91,7 @@ public class MainActivity extends Activity implements Model.Host {
             view.heavy = Typeface.createFromAsset(getAssets(), "font-bold.ttf");
         } catch (RuntimeException e) { /* keep the system font */ }
         setContentView(view);
+        hideNavigation();
         view.requestFocus();
         handle(getIntent());
         Reminders.rescheduleAll(this, store);

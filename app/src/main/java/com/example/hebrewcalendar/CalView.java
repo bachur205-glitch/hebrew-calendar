@@ -91,7 +91,7 @@ public class CalView extends View {
     /** Draws text vertically centred on cy. Shrinks to fit maxW (use 0 for no limit). */
     private void text(String s, float x, float cy, float size, int color, boolean bold, Paint.Align al, float maxW) {
         p.setStyle(Paint.Style.FILL);
-        p.setTypeface(bold ? heavy : regular);
+        p.setTypeface(regular); // all lettering is regular weight
         p.setTextAlign(al);
         p.setColor(color);
         size = Math.max(size, 9f);
@@ -106,7 +106,7 @@ public class CalView extends View {
         text(s, x, cy, size, color, bold, Paint.Align.CENTER, maxW);
     }
     private float textWidth(String s, float size, boolean bold) {
-        p.setTypeface(bold ? heavy : regular);
+        p.setTypeface(regular); // all lettering is regular weight
         p.setTextSize(Math.max(size, 9f));
         float w = p.measureText(s);
         return w;
